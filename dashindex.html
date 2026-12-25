@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<title>Louis's Dashboard</title>
+<style>
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: #0b0e14; color: #e8ecf1;
+    font-family: 'HelveticaNeue-Light','Helvetica Neue',Helvetica,Arial,sans-serif;
+    overflow: hidden;
+  }
+  * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
+  #header {
+    text-align: center; padding: 22px 0 14px 0;
+    border-bottom: 1px solid #1d2330;
+  }
+  #clock { font-size: 88px; font-weight: 100; letter-spacing: 2px; line-height: 1; }
+  #date { font-size: 22px; color: #8a93a6; margin-top: 4px;
+          text-transform: uppercase; letter-spacing: 3px; }
+  #stale {
+    display: none; font-size: 13px; color: #d08b4a; margin-top: 8px;
+    letter-spacing: 2px; text-transform: uppercase;
+  }
+  #panels {
+    display: -webkit-flex; display: flex;
+    -webkit-flex-wrap: wrap; flex-wrap: wrap;
+    padding: 18px; -webkit-align-content: flex-start; align-content: flex-start;
+  }
+  .panel {
+    background: #121722; border: 1px solid #1d2330; border-radius: 10px;
+    padding: 20px 22px; margin: 9px; width: calc(50% - 18px);
+  }
+  .panel.wide { width: calc(100% - 18px); }
+  .ptitle {
+    font-size: 15px; color: #566078; letter-spacing: 3px;
+    text-transform: uppercase; margin-bottom: 14px;
+  }
+  .msg { font-size: 30px; font-weight: 100; line-height: 1.35em; color: #f0f3f8; }
+  .wtemp { font-size: 64px; font-weight: 100; }
+  .wdesc { font-size: 22px; color: #c3cad6; margin-top: 2px; }
+  .wextra { margin-top: 18px; font-size: 17px; color: #9aa3b5; line-height: 1.7em; }
+  .wplace { font-size: 15px; color: #566078; margin-top: 10px; }
+  .newsitem { font-size: 21px; line-height: 1.45em; padding: 10px 0;
+              border-bottom: 1px solid #1a2130; }
+  .newsitem:last-child { border-bottom: none; }
+  .cdnum { font-size: 72px; font-weight: 100; line-height: 1; }
+  .cdlabel { font-size: 20px; color: #c3cad6; margin-top: 8px; }
+  .cddate { font-size: 15px; color: #566078; margin-top: 6px; }
+  .listitem { font-size: 21px; line-height: 1.5em; padding: 8px 0 8px 22px;
+              position: relative; color: #dfe4ec; }
+  .listitem:before { content: ""; position: absolute; left: 4px; top: 16px;
+              width: 7px; height: 7px; border-radius: 50%; background: #3f68c4; }
+</style>
+</head>
+<body>
+
+<div id="header">
+  <div id="clock">--:--</div>
+  <div id="date">loading</div>
+  <div id="stale">Offline &middot; showing last update</div>
+</div>
+<div id="panels"></div>
+
+<script>
+(function () {
+
+  // ===== Fallback config, used if data.json can't be loaded =====
+  var DEFAULT_DATA = {
+    "title": "Louis's Dashboard",
+    "panels": [
+      { "type": "message", "title": "Pinned",
+        "text": "Add a data.json next to this page to control what's shown." },
+      { "type": "weather", "title": "Weather \u00b7 Marple",
+        "lat": 53.3925, "lon": -2.0585, "place": "Stockport, SK6" },
+      { "type": "news", "title": "Headlines",
+        "feed": "http://feeds.bbci.co.uk/news/uk/rss.xml", "count": 5, "wide": true }
+    ]
+  };
+
+  var lastDataText = "";
+  var weatherCache = {};   // "lat,lon" -> html string
+  var newsCache = {};      // feed url  -> html string
+  var currentData = null;
+
+  // ---------- helpers ----------
+  function pad(n){ n = n + ""; return n.length < 2 ? "0" + n : n; }
+  function el(tag, cls){ var e = document.createElement(tag); if(cls){ e.className = cls; } return e; }
+  function esc(s){
+    s = s == null ? "" : "" + s;
+    return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  }
+  function get(url, cb){
+    var xhr = new XMLHttpRequest();
+    xhr.open("GET", url, true);
+    xhr.onreadystatechange = function(){
+      if (xhr.readyState === 4){
+        if (xhr.status >= 200 && xhr.status < 300){ cb(null, xhr.responseText); }
+        else { cb(true, null); }
+      }
+    };
+    try { xhr.send(); } catch(e){ cb(true, null); }
+  }
+
+  // ---------- clock ----------
+  var days = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  var months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  function tick(){
+    var n = new Date();
+    document.getElementById('clock').innerHTML = pad(n.getHours()) + ':' + pad(n.getMinutes());
+    document.getElementById('date').innerHTML = days[n.getDay()] + ', ' + n.getDate() + ' ' + months[n.getMonth()];
+  }
+  tick(); setInterval(tick, 15000);
+
+  // ---------- weather ----------
+  var wcodes = {0:'Clear sky',1:'Mostly clear',2:'Partly cloudy',3:'Overcast',45:'Fog',48:'Freezing fog',51:'Light drizzle',53:'Drizzle',55:'Heavy drizzle',61:'Light rain',63:'Rain',65:'Heavy rain',66:'Freezing rain',67:'Freezing rain',71:'Light snow',73:'Snow',75:'Heavy snow',77:'Snow grains',80:'Light showers',81:'Showers',82:'Heavy showers',85:'Snow showers',86:'Heavy snow showers',95:'Thunderstorm',96:'Thunderstorm',99:'Thunderstorm'};
+  function loadWeather(p){
+    var key = p.lat + "," + p.lon;
+    var slot = document.getElementById("w_" + cssId(key));
+    var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + p.lat + '&longitude=' + p.lon +
+      '&current=temperature_2m,weather_code,wind_speed_10m,relative_humidity_2m' +
+      '&daily=temperature_2m_max,temperature_2m_min&timezone=Europe%2FLondon';
+    get(url, function(err, txt){
+      if (err){ return; }
+      try {
+        var d = JSON.parse(txt), c = d.current;
+        var html = '<div class="wtemp">' + Math.round(c.temperature_2m) + '&deg;C</div>' +
+          '<div class="wdesc">' + (wcodes[c.weather_code] || 'Unsettled') + '</div>' +
+          '<div class="wextra">High ' + Math.round(d.daily.temperature_2m_max[0]) + '&deg; / Low ' +
+          Math.round(d.daily.temperature_2m_min[0]) + '&deg;<br>Humidity ' + c.relative_humidity_2m +
+          '%<br>Wind ' + Math.round(c.wind_speed_10m) + ' km/h</div>' +
+          '<div class="wplace">' + esc(p.place || "") + '</div>';
+        weatherCache[key] = html;
+        if (slot){ slot.innerHTML = html; }
+      } catch(e){}
+    });
+  }
+
+  // ---------- news ----------
+  function loadNews(p){
+    var slot = document.getElementById("n_" + cssId(p.feed));
+    var url = 'https://api.rss2json.com/v1/api.json?rss_url=' + encodeURIComponent(p.feed);
+    get(url, function(err, txt){
+      if (err){ return; }
+      try {
+        var d = JSON.parse(txt), items = d.items || [], html = "";
+        var max = p.count || 5; if (items.length < max){ max = items.length; }
+        for (var i = 0; i < max; i++){ html += '<div class="newsitem">' + esc(items[i].title) + '</div>'; }
+        if (!html){ html = '<div class="newsitem">No headlines right now.</div>'; }
+        newsCache[p.feed] = html;
+        if (slot){ slot.innerHTML = html; }
+      } catch(e){}
+    });
+  }
+
+  function cssId(s){ return s.replace(/[^a-zA-Z0-9]/g, ""); }
+
+  // ---------- panel builders ----------
+  function buildPanel(p){
+    var panel = el("div", "panel" + (p.wide ? " wide" : ""));
+    if (p.title){ var t = el("div","ptitle"); t.innerHTML = esc(p.title); panel.appendChild(t); }
+    var body = el("div");
+
+    if (p.type === "message"){
+      body.className = "msg"; body.innerHTML = esc(p.text);
+    }
+    else if (p.type === "weather"){
+      body.id = "w_" + cssId(p.lat + "," + p.lon);
+      body.innerHTML = weatherCache[p.lat + "," + p.lon] || '<div class="wdesc">Loading&hellip;</div>';
+    }
+    else if (p.type === "news"){
+      body.id = "n_" + cssId(p.feed);
+      body.innerHTML = newsCache[p.feed] || '<div class="newsitem">Loading&hellip;</div>';
+    }
+    else if (p.type === "countdown"){
+      var days_left = daysUntil(p.date);
+      var num = days_left == null ? "&mdash;" : (days_left <= 0 ? "Today" : days_left);
+      var suffix = (typeof days_left === "number" && days_left > 0) ? (days_left === 1 ? " day" : " days") : "";
+      body.innerHTML = '<div class="cdnum">' + num + '<span style="font-size:28px;color:#8a93a6">' + suffix + '</span></div>' +
+        '<div class="cdlabel">' + esc(p.label || "") + '</div>' +
+        '<div class="cddate">' + esc(formatDate(p.date)) + '</div>';
+    }
+    else if (p.type === "list"){
+      var items = p.items || [], h = "";
+      for (var i = 0; i < items.length; i++){ h += '<div class="listitem">' + esc(items[i]) + '</div>'; }
+      body.innerHTML = h;
+    }
+    panel.appendChild(body);
+    return panel;
+  }
+
+  function daysUntil(dateStr){
+    var target = new Date(dateStr + "T00:00:00");
+    if (isNaN(target.getTime())){ return null; }
+    var now = new Date(); now.setHours(0,0,0,0);
+    return Math.round((target - now) / 86400000);
+  }
+  function formatDate(dateStr){
+    var d = new Date(dateStr + "T00:00:00");
+    if (isNaN(d.getTime())){ return ""; }
+    return days[d.getDay()] + ', ' + d.getDate() + ' ' + months[d.getMonth()];
+  }
+
+  // ---------- render ----------
+  function render(data){
+    currentData = data;
+    var wrap = document.getElementById("panels");
+    wrap.innerHTML = "";
+    var panels = data.panels || [];
+    for (var i = 0; i < panels.length; i++){
+      wrap.appendChild(buildPanel(panels[i]));
+    }
+    refreshDynamic();   // kick weather/news fetches for whatever's on screen now
+  }
+
+  function refreshDynamic(){
+    if (!currentData){ return; }
+    var panels = currentData.panels || [];
+    for (var i = 0; i < panels.length; i++){
+      if (panels[i].type === "weather"){ loadWeather(panels[i]); }
+      else if (panels[i].type === "news"){ loadNews(panels[i]); }
+    }
+  }
+
+  // ---------- data.json polling ----------
+  function pollData(){
+    get("data.json?t=" + (new Date()).getTime(), function(err, txt){
+      var stale = document.getElementById("stale");
+      if (err){
+        if (!currentData){ render(DEFAULT_DATA); }   // first load failed -> fallback
+        if (stale){ stale.style.display = "block"; }
+        return;
+      }
+      if (stale){ stale.style.display = "none"; }
+      if (txt === lastDataText){ return; }            // nothing changed
+      lastDataText = txt;
+      var data;
+      try { data = JSON.parse(txt); } catch(e){ if (!currentData){ render(DEFAULT_DATA); } return; }
+      render(data);
+    });
+  }
+
+  pollData();
+  setInterval(pollData, 60000);                       // check for content changes every 60s
+  setInterval(refreshDynamic, 10 * 60 * 1000);        // refresh weather/news every 10 min
+
+  // ---------- watchdog: reload the whole page every 30 min ----------
+  setTimeout(function(){ location.reload(); }, 30 * 60 * 1000);
+
+})();
+</script>
+
+</body>
+</html>

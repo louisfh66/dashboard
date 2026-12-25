@@ -1,0 +1,39 @@
+{
+  "title": "Louis's Dashboard",
+  "panels": [
+    {
+      "type": "message",
+      "title": "Pinned",
+      "text": "Edit data.json and the iPad updates within a minute — no need to touch it."
+    },
+    {
+      "type": "weather",
+      "title": "Weather \u00b7 Marple",
+      "lat": 53.3925,
+      "lon": -2.0585,
+      "place": "Stockport, SK6"
+    },
+    {
+      "type": "news",
+      "title": "Headlines",
+      "feed": "http://feeds.bbci.co.uk/news/uk/rss.xml",
+      "count": 5,
+      "wide": true
+    },
+    {
+      "type": "countdown",
+      "title": "Countdown",
+      "date": "2027-01-12",
+      "label": "Lent term starts"
+    },
+    {
+      "type": "list",
+      "title": "Today",
+      "items": [
+        "Invoice last shift (PDF to management)",
+        "Tome — check Moodle scraper",
+        "Set up GitHub Pages host"
+      ]
+    }
+  ]
+}
